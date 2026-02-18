@@ -6,7 +6,7 @@
     "distDir": "../dist"
   },
   "package": {
-    "productName": "Rabbithole",
+    "productName": "Pulse",
     "version": "0.0.0"
   },
   "tauri": {

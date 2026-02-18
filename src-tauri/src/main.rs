@@ -138,7 +138,11 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
         .invoke_handler(tauri::generate_handler![get_system_stats])
-        .system_tray(SystemTray::new().with_menu(system_tray_menu).with_title("Rabbithole"))
+        .system_tray(
+            SystemTray::new()
+                .with_menu(system_tray_menu)
+                .with_icon(tauri::Icon::Raw(include_bytes!("../icons/pulse.png").to_vec()))
+        )
         .setup(|app| {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
