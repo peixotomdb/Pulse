@@ -1,0 +1,66 @@
+# Builds a universal (Apple Silicon + Intel) .dmg and publishes a GitHub
+# release whenever a `v*` tag is pushed:
+#
+#   pnpm bump 1.2.0 && git commit -am "chore(release): v1.2.0"
+#   git tag v1.2.0 && git push origin main v1.2.0
+#
+# The app is not notarized (no Apple Developer account behind this project),
+# so the README explains how to clear the quarantine flag on first launch.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches tauri.conf.json
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').package.version")
+          if [ "v$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match tauri.conf.json version v$version (run pnpm bump)"
+            exit 1
+          fi
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Pulse ${{ github.ref_name }}
+          releaseBody: |
+            Universal macOS build (Apple Silicon and Intel). Download the `.dmg`, drag Pulse to Applications.
+
+            The app is not notarized. If macOS refuses to open it, run once:
+
+            ```bash
+            xattr -d com.apple.quarantine /Applications/Pulse.app
+            ```
+          releaseDraft: false
+          prerelease: false
+          args: --target universal-apple-darwin

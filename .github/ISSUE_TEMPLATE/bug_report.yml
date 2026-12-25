@@ -1,0 +1,30 @@
+name: Bug report
+description: Something is wrong or a metric looks off
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Pulse version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac and macOS version
+      placeholder: "MacBook Pro M2, macOS 15.2"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, what you expected, and how to reproduce it.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Output of `pnpm tauri dev` if you run from source, or a screenshot of the popover.
