@@ -1,60 +1,55 @@
 {
+  "$schema": "https://raw.githubusercontent.com/tauri-apps/tauri/tauri-v1.5.0/tooling/cli/schema.json",
   "build": {
-    "beforeDevCommand": "bun run dev",
-    "beforeBuildCommand": "bun run build",
+    "beforeDevCommand": "pnpm dev",
+    "beforeBuildCommand": "pnpm build",
     "devPath": "http://localhost:1420",
     "distDir": "../dist"
   },
   "package": {
     "productName": "Pulse",
-    "version": "0.0.0"
+    "version": "1.0.0"
   },
   "tauri": {
     "allowlist": {
       "all": false,
-      "shell": {
-        "all": false,
-        "open": true
-      },
-      "clipboard": {
-        "all": true,
-        "readText": true,
-        "writeText": true
-      },
-      "notification": {
-        "all": true
-      },
-      "fs": {
-        "scope": ["$RESOURCE/*"]
+      "window": {
+        "setSize": true,
+        "hide": true
       }
     },
     "bundle": {
       "active": true,
-      "targets": "all",
-      "identifier": "com.rocketseat.uploadwidget",
-      "icon": [
-        "icons/android-chrome-192x192.png",
-        "icons/android-chrome-512x512.png",
-        "icons/apple-touch-icon.png",
-        "icons/mstile-150x150.png",
-        "icons/favicon-32x32.png",
-        "icons/favicon-16x16.png"
+      "targets": [
+        "app",
+        "dmg"
       ],
-      "resources": [
-        "resources/*"
-      ]
+      "identifier": "com.peixotomdb.pulse",
+      "category": "Utility",
+      "shortDescription": "Your system, at a glance.",
+      "longDescription": "A small macOS menu bar system monitor. CPU, memory, disk, load, temperature and network in one click, without dashboards or noise.",
+      "copyright": "Copyright (c) 2025 Luís Peixoto",
+      "icon": [
+        "icons/32x32.png",
+        "icons/128x128.png",
+        "icons/128x128@2x.png",
+        "icons/icon.icns"
+      ],
+      "macOS": {
+        "minimumSystemVersion": "11.0"
+      }
     },
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     },
     "macOSPrivateApi": true,
     "windows": [
       {
-        "fullscreen": false,
+        "label": "main",
+        "title": "Pulse",
+        "width": 360,
+        "height": 560,
         "resizable": false,
-        "title": "menubar",
-        "width": 220,
-        "height": 300,
         "visible": false,
         "hiddenTitle": true,
         "titleBarStyle": "Overlay",
@@ -64,11 +59,12 @@
         "decorations": false,
         "focus": false,
         "transparent": true,
-        "fileDropEnabled": false
+        "fileDropEnabled": false,
+        "theme": "Dark"
       }
     ],
     "systemTray": {
-      "iconPath": "icons/favicon-32x32.png",
+      "iconPath": "icons/pulse.png",
       "iconAsTemplate": true,
       "menuOnLeftClick": false
     }

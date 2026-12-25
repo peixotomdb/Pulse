@@ -1,19 +1,18 @@
 [package]
-name = "upload-widget"
-version = "0.0.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+name = "pulse"
+version = "1.0.0"
+description = "A small macOS menu bar system monitor. Your system, at a glance."
+authors = ["Luís Peixoto"]
+license = "MIT"
+repository = "https://github.com/peixotomdb/Pulse"
 edition = "2021"
-
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+rust-version = "1.75"
 
 [build-dependencies]
 tauri-build = { version = "1.5", features = [] }
 
 [dependencies]
-tauri = { version = "1.5", features = [ "notification-all", "clipboard-all", "macos-private-api", "system-tray", "shell-open", "icon-png"] }
+tauri = { version = "1.5", features = ["macos-private-api", "system-tray", "icon-png", "window-hide", "window-set-size"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 tauri-plugin-positioner = { version = "1.0.4", features = ["system-tray"] }
@@ -22,6 +21,13 @@ sysinfo = "0.30"
 once_cell = "1.18"
 
 [features]
-# this feature is used for production builds or when `devPath` points to the filesystem
-# DO NOT REMOVE!!
+# Used by `tauri build`. The frontend is embedded in the binary and served
+# over the custom protocol instead of the Vite dev server.
 custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

@@ -1,63 +1,20 @@
-# =========================
-# OS / Editor
-# =========================
+# OS / editors
 .DS_Store
-.AppleDouble
-.LSOverride
-
 .vscode/
 .idea/
 *.swp
-*.swo
 
-# =========================
-# Node / Frontend
-# =========================
+# Frontend
 node_modules/
 dist/
-build/
 .vite/
-npm-debug.log*
-pnpm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+*.log
 
-# =========================
-# Tauri / Rust
-# =========================
+# Rust / Tauri
 src-tauri/target/
-src-tauri/target/**
-
-# Cargo
-Cargo.lock
-**/Cargo.lock
-
-# =========================
-# Tauri build artifacts
-# =========================
-src-tauri/bin/
 src-tauri/gen/
-src-tauri/.cargo/
 
-# =========================
-# Environment / Secrets
-# =========================
+# Local env
 .env
 .env.*
 !.env.example
-
-# =========================
-# Logs
-# =========================
-*.log
-
-# =========================
-# macOS app bundles (local builds)
-# =========================
-*.app
-
-# =========================
-# Temporary / Cache
-# =========================
-.tmp/
-.cache/
