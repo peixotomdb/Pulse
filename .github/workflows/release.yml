@@ -4,6 +4,10 @@
 #   pnpm bump 1.2.0 && git commit -am "chore(release): v1.2.0"
 #   git tag v1.2.0 && git push origin main v1.2.0
 #
+# The build job has read-only permissions and never sees a token that can
+# write to the repository; only the small publish job can create the release.
+# Third-party actions are pinned to commit SHAs (Dependabot keeps them fresh).
+#
 # The app is not notarized (no Apple Developer account behind this project),
 # so the README explains how to clear the quarantine flag on first launch.
 name: Release
@@ -13,14 +17,16 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Build and publish
+  build:
+    name: Build universal .dmg
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Check that the tag matches tauri.conf.json
         run: |
@@ -37,30 +43,53 @@ jobs:
           node-version: "22"
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
+          toolchain: stable
           targets: aarch64-apple-darwin, x86_64-apple-darwin
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (no upload, no token)
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: Pulse ${{ github.ref_name }}
-          releaseBody: |
-            Universal macOS build (Apple Silicon and Intel). Download the `.dmg`, drag Pulse to Applications.
-
-            The app is not notarized. If macOS refuses to open it, run once:
-
-            ```bash
-            xattr -d com.apple.quarantine /Applications/Pulse.app
-            ```
-          releaseDraft: false
-          prerelease: false
           args: --target universal-apple-darwin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dmg
+          path: dmg
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Universal macOS build (Apple Silicon and Intel). Download the `.dmg`, drag Pulse to Applications.
+
+          The app is not notarized. If macOS refuses to open it, run once:
+
+          ```bash
+          xattr -d com.apple.quarantine /Applications/Pulse.app
+          ```
+          NOTES
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Pulse $TAG" --notes-file notes.md --generate-notes dmg/*.dmg
