@@ -1,12 +1,15 @@
 //! Pulse: a small macOS menu bar system monitor.
 //!
-//! The Rust side owns the tray icon, the popover window and metric
-//! collection ([`stats`]). The React frontend polls [`stats::get_system_stats`]
-//! over Tauri IPC and renders it.
+//! The Rust side owns the tray icon and its live title ([`tray`]), the popover
+//! window, metric collection ([`stats`]) and the login item ([`autostart`]).
+//! The React frontend polls [`stats::get_system_stats`] over Tauri IPC and
+//! renders it.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autostart;
 mod stats;
+mod tray;
 
 use tauri::{
     AppHandle, CustomMenuItem, Manager, SystemTray, SystemTrayEvent, SystemTrayMenu, Window,
@@ -17,6 +20,12 @@ use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectStat
 
 const MAIN_WINDOW: &str = "main";
 const TRAY_ICON: &[u8] = include_bytes!("../icons/pulse.png");
+
+/// Debug builds started with `PULSE_SHOW_ON_START=1` open the popover at once
+/// and keep it open when it loses focus, so a script can screenshot it.
+fn screenshot_mode() -> bool {
+    cfg!(debug_assertions) && std::env::var_os("PULSE_SHOW_ON_START").is_some()
+}
 
 /// Exits the app. Called from the Quit buttons and the ⌘Q shortcut.
 #[tauri::command]
@@ -42,7 +51,13 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_positioner::init())
-        .invoke_handler(tauri::generate_handler![stats::get_system_stats, quit])
+        .invoke_handler(tauri::generate_handler![
+            stats::get_system_stats,
+            tray::set_tray_mode,
+            autostart::get_launch_at_login,
+            autostart::set_launch_at_login,
+            quit
+        ])
         .system_tray(
             SystemTray::new()
                 .with_menu(tray_menu)
@@ -65,6 +80,15 @@ fn main() {
             )
             .expect("vibrancy is only supported on macOS");
 
+            tray::start(app.handle());
+
+            // Lets the screenshot script capture the popover without a tray click.
+            if screenshot_mode() {
+                // TrayCenter is only known after a tray event, so centre it instead.
+                let _ = window.move_window(Position::Center);
+                let _ = window.show();
+            }
+
             Ok(())
         })
         .on_system_tray_event(|app, event| {
@@ -82,7 +106,9 @@ fn main() {
         .on_window_event(|event| {
             // Behave like a system popover: clicking anywhere else dismisses it.
             if let WindowEvent::Focused(false) = event.event() {
-                let _ = event.window().hide();
+                if !screenshot_mode() {
+                    let _ = event.window().hide();
+                }
             }
         })
         .run(tauri::generate_context!())

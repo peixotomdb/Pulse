@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { invoke } from '@tauri-apps/api/tauri'
 import { appWindow } from '@tauri-apps/api/window'
 import { useHotkeys } from 'react-hotkeys-hook'
@@ -7,21 +7,27 @@ import {
   PowerOff, RefreshCw, Settings2, Thermometer, Wifi,
 } from 'lucide-react'
 
+import { BatteryCard } from './components/battery-card'
 import { Card, CardTitle } from './components/card'
+import { CoreBars } from './components/core-bars'
 import { LiveClock } from './components/live-clock'
+import { ProcessList, type ProcessSort } from './components/process-list'
 import { ProgressBar } from './components/progress-bar'
 import { RadialGauge } from './components/radial-gauge'
 import { SettingsPanel } from './components/settings-panel'
 import { Sparkline } from './components/sparkline'
-import { UsageCard } from './components/usage-card'
+import { useLaunchAtLogin } from './hooks/use-launch-at-login'
 import { usePersistedState } from './hooks/use-persisted-state'
 import { useSystemStats } from './hooks/use-system-stats'
 import { useWindowAutosize } from './hooks/use-window-autosize'
 import { ACCENT_OPTIONS, isAccentKey } from './lib/accent'
-import { clampPercent, formatRate, formatTemperature, percent, temperatureColor } from './lib/format'
-import type { TemperatureUnit } from './lib/types'
+import { clampPercent, formatRate, formatTemperature, formatUptime, percent, temperatureColor } from './lib/format'
+import type { TemperatureUnit, TrayMode } from './lib/types'
 
 const isTemperatureUnit = (v: unknown): v is TemperatureUnit => v === 'celsius' || v === 'fahrenheit'
+const isTrayMode = (v: unknown): v is TrayMode => v === 'off' || v === 'cpu' || v === 'memory'
+const isProcessSort = (v: unknown): v is ProcessSort => v === 'cpu' || v === 'memory'
+const isBoolean = (v: unknown): v is boolean => v === true || v === false
 
 /** Keyboard shortcuts, also listed in the README. */
 const SHORTCUTS = {
@@ -30,7 +36,10 @@ const SHORTCUTS = {
   quit: 'mod+q',
   hide: 'escape',
   unit: 't',
+  processes: 'p',
 } as const
+
+const gb = (used: number, total: number) => `${used.toFixed(1)} / ${total.toFixed(1)} GB`
 
 export function App() {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -39,18 +48,29 @@ export function App() {
   const { stats, error, isFetching, cpuHistory, networkHistory, refresh } = useSystemStats()
   const [unit, setUnit] = usePersistedState<TemperatureUnit>('temperature-unit', 'celsius', isTemperatureUnit)
   const [accentKey, setAccentKey] = usePersistedState('accent-color', 'violet', isAccentKey)
+  const [trayMode, setTrayMode] = usePersistedState<TrayMode>('tray-mode', 'off', isTrayMode)
+  const [processSort, setProcessSort] = usePersistedState<ProcessSort>('process-sort', 'cpu', isProcessSort)
+  const [processesOpen, setProcessesOpen] = usePersistedState('processes-open', true, isBoolean)
+  const [launchAtLogin, setLaunchAtLogin] = useLaunchAtLogin()
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const accent = ACCENT_OPTIONS[accentKey]
+
+  // The tray title lives in Rust; push the persisted choice on start and on every change.
+  useEffect(() => {
+    invoke('set_tray_mode', { mode: trayMode }).catch(console.error)
+  }, [trayMode])
 
   const quit = () => invoke('quit')
   const hide = () => appWindow.hide()
   const toggleUnit = () => setUnit(u => (u === 'celsius' ? 'fahrenheit' : 'celsius'))
+  const toggleProcesses = () => setProcessesOpen(open => !open)
 
   useHotkeys(SHORTCUTS.settings, () => setIsSettingsOpen(open => !open), { preventDefault: true })
   useHotkeys(SHORTCUTS.refresh, () => refresh(), { preventDefault: true })
   useHotkeys(SHORTCUTS.quit, quit, { preventDefault: true })
   useHotkeys(SHORTCUTS.hide, hide)
   useHotkeys(SHORTCUTS.unit, toggleUnit)
+  useHotkeys(SHORTCUTS.processes, toggleProcesses)
 
   const cpuPercent = stats ? Math.round(stats.cpu_percent) : 0
   const memoryPercent = stats ? percent(stats.memory_used_gb, stats.memory_total_gb) : 0
@@ -61,9 +81,25 @@ export function App() {
   const latestNetwork = networkHistory[networkHistory.length - 1]
 
   const gauges = [
-    { label: 'CPU', value: cpuPercent, icon: <Cpu className="h-3 w-3" /> },
-    { label: 'Memory', value: memoryPercent, icon: <Gauge className="h-3 w-3" /> },
-    { label: 'Disk', value: diskPercent, icon: <HardDrive className="h-3 w-3" /> },
+    {
+      label: 'CPU',
+      value: cpuPercent,
+      icon: <Cpu className="h-3 w-3" />,
+      detail: stats ? `${stats.cpu_cores.length} cores` : '',
+    },
+    {
+      label: 'Memory',
+      value: memoryPercent,
+      icon: <Gauge className="h-3 w-3" />,
+      detail: stats ? gb(stats.memory_used_gb, stats.memory_total_gb) : '',
+      title: stats && stats.swap_total_gb > 0 ? `Swap ${gb(stats.swap_used_gb, stats.swap_total_gb)}` : undefined,
+    },
+    {
+      label: 'Disk',
+      value: diskPercent,
+      icon: <HardDrive className="h-3 w-3" />,
+      detail: stats ? gb(stats.disk_used_gb, stats.disk_total_gb) : '',
+    },
   ]
 
   return (
@@ -78,6 +114,7 @@ export function App() {
           <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/50">Pulse</span>
         </div>
         <div className="flex items-center gap-3">
+          {stats && <span className="font-mono text-[10px] text-white/30" title="Uptime">up {formatUptime(stats.uptime_secs)}</span>}
           <LiveClock />
           {isFetching && <div className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ background: accent.hex }} />}
           <button
@@ -104,6 +141,10 @@ export function App() {
           onAccentChange={setAccentKey}
           unit={unit}
           onUnitChange={setUnit}
+          trayMode={trayMode}
+          onTrayModeChange={setTrayMode}
+          launchAtLogin={launchAtLogin}
+          onLaunchAtLoginChange={setLaunchAtLogin}
           isFetching={isFetching}
           onRefresh={refresh}
           onQuit={quit}
@@ -112,9 +153,10 @@ export function App() {
 
       {/* CPU · Memory · Disk gauges */}
       <div className="mx-2 mb-2.5 grid grid-cols-3 gap-2">
-        {gauges.map(({ label, value, icon }) => (
+        {gauges.map(({ label, value, icon, detail, title }) => (
           <div
             key={label}
+            title={title}
             className="flex flex-col items-center gap-1.5 rounded-xl border border-white/8 bg-white/[0.04] py-3"
             style={{ boxShadow: value > 80 ? `inset 0 0 20px ${accent.glow}` : undefined }}
           >
@@ -124,27 +166,32 @@ export function App() {
               <p className="mt-0.5 flex items-center justify-center gap-1 text-[9px] uppercase tracking-[0.2em] text-white/40">
                 {icon}{label}
               </p>
+              <p className="mt-1 font-mono text-[9px] text-white/30">{detail || ' '}</p>
             </div>
           </div>
         ))}
       </div>
 
-      {/* CPU history */}
+      {/* CPU history + cores */}
       <Card className="overflow-hidden">
         <CardTitle icon={<Cpu className="h-2.5 w-2.5" />} className="px-3 pb-1 pt-2.5" aside={<p className="font-mono text-[10px] text-white/30">last 40s</p>}>
           CPU History
         </CardTitle>
-        <div className="px-2 pb-2">
+        <div className="px-2">
           <Sparkline height={36} max={100} series={[{ values: cpuHistory, stroke: accent.hex, area: true, glow: accent.glow }]} />
+        </div>
+        <div className="flex items-center gap-2 px-3 pb-2.5 pt-1.5">
+          <span className="shrink-0 text-[9px] uppercase tracking-[0.18em] text-white/30">Cores</span>
+          <div className="flex-1"><CoreBars cores={stats?.cpu_cores ?? []} accent={accent} /></div>
         </div>
       </Card>
 
-      {/* Load · Temperature */}
-      <div className="mx-2 mb-2.5 grid grid-cols-2 gap-2">
+      {/* Load · Temperature · Battery */}
+      <div className={`mx-2 mb-2.5 grid gap-2 ${stats?.battery ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <Card className="m-0 px-3 py-2.5">
-          <CardTitle icon={<Activity className="h-2.5 w-2.5" />}>Load avg</CardTitle>
+          <CardTitle icon={<Activity className="h-2.5 w-2.5" />}>Load</CardTitle>
           <p className="mt-1.5 text-2xl font-bold leading-none text-white">{stats ? stats.load_avg_one.toFixed(2) : '—'}</p>
-          <p className="mt-0.5 text-[10px] text-white/30">1-minute</p>
+          <p className="mt-0.5 text-[10px] text-white/30">1-minute avg</p>
         </Card>
         <Card className="m-0 px-3 py-2.5">
           <CardTitle
@@ -160,18 +207,18 @@ export function App() {
           <p className="mt-1.5 text-2xl font-bold leading-none" style={{ color: tempColor }}>
             {!stats ? '—' : temperature === null ? 'N/A' : formatTemperature(temperature, unit)}
           </p>
-          {temperature !== null && (
+          {temperature !== null ? (
             <ProgressBar
               progress={clampPercent(temperature)}
-              className="mt-1.5 h-1 w-full"
+              className="mt-2 h-1 w-full"
               colorStyle={{ background: tempColor, boxShadow: `0 0 6px ${tempColor}55` }}
             />
+          ) : (
+            <p className="mt-0.5 text-[10px] text-white/30">no sensor</p>
           )}
         </Card>
+        {stats?.battery && <BatteryCard battery={stats.battery} accent={accent} />}
       </div>
-
-      <UsageCard icon={<Gauge className="h-2.5 w-2.5" />} label="Memory" usedGb={stats?.memory_used_gb} totalGb={stats?.memory_total_gb} percent={memoryPercent} accent={accent} />
-      <UsageCard icon={<HardDrive className="h-2.5 w-2.5" />} label="Disk" usedGb={stats?.disk_used_gb} totalGb={stats?.disk_total_gb} percent={diskPercent} accent={accent} />
 
       {/* Network */}
       <Card className="overflow-hidden">
@@ -204,6 +251,16 @@ export function App() {
           </div>
         </div>
       </Card>
+
+      <ProcessList
+        byCpu={stats?.top_cpu ?? []}
+        byMemory={stats?.top_memory ?? []}
+        sort={processSort}
+        onSortChange={setProcessSort}
+        open={processesOpen}
+        onToggle={toggleProcesses}
+        accent={accent}
+      />
 
       {/* Footer */}
       <div className="flex items-center justify-between px-3 pb-1.5 pt-0.5">

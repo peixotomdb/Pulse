@@ -31,3 +31,25 @@ export function temperatureColor(celsius: number | null, accentHex: string): str
   if (celsius > 60) return '#fbbf24'
   return accentHex
 }
+
+/** "3d 4h", "4h 12m" or "12m" from seconds. */
+export function formatUptime(seconds: number): string {
+  const days = Math.floor(seconds / 86_400)
+  const hours = Math.floor((seconds % 86_400) / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  if (days > 0) return `${days}d ${hours}h`
+  if (hours > 0) return `${hours}h ${minutes}m`
+  return `${minutes}m`
+}
+
+/** "1h 20m" or "35m" from minutes. */
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return hours > 0 ? `${hours}h ${rest.toString().padStart(2, '0')}m` : `${rest}m`
+}
+
+/** Memory in MB as "512 MB" or "1.4 GB". */
+export function formatMegabytes(mb: number): string {
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`
+}
